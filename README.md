@@ -7,8 +7,8 @@
 | Lab | 代码分支 | 官方评分 | 状态 |
 | --- | --- | ---: | --- |
 | util | [`util`](../../tree/util) | 131/131 | 已完成 |
-| syscall | `syscall` | — | 待完成 |
-| pgtbl | `pgtbl` | — | 待完成 |
+| syscall | [`syscall`](../../tree/syscall) | 45/45 | 已完成 |
+| pgtbl | [`pgtbl`](../../tree/pgtbl) | 41/41 | 已完成 |
 | traps | `traps` | — | 待完成 |
 | cow | `cow` | — | 待完成 |
 | net | `net` | — | 待完成 |
@@ -22,3 +22,4 @@
 
 - [操作系统课程设计报告](操作系统课程设计报告.md)
 - [Lab util 完整评分截图](操作系统课程设计报告.assets/01-util-完整评分.png)
+- [Lab syscall 完整评分截图](操作系统课程设计报告.assets/02-syscall-完整评分.png)
