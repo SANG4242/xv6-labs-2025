@@ -104,4 +104,6 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+  int syscall_mask;            // System calls rejected by interpose
+  char allowed_path[MAXPATH];  // Path exempt from open/exec restrictions
 };

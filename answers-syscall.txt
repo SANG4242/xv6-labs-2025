@@ -1,0 +1,5 @@
+usertrap
+15, SYS_open (open)
+user mode
+lw a3, 0(zero) (or equivalent load from address 0), a3/a5, address 0 is not mapped in the kernel page table, scause=0xd is Load page fault
+init, 1
