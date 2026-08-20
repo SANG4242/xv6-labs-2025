@@ -60,6 +60,47 @@ main(int argc, char *argv[])
 void
 memdump(char *fmt, char *data)
 {
-  // Your code here.
-
+  for(; *fmt; fmt++){
+    switch(*fmt){
+    case 'i': {
+      int value;
+      memmove(&value, data, sizeof(value));
+      printf("%d\n", value);
+      data += sizeof(value);
+      break;
+    }
+    case 'p': {
+      uint64 value;
+      memmove(&value, data, sizeof(value));
+      printf("%lx\n", value);
+      data += sizeof(value);
+      break;
+    }
+    case 'h': {
+      short value;
+      memmove(&value, data, sizeof(value));
+      printf("%d\n", value);
+      data += sizeof(value);
+      break;
+    }
+    case 'c':
+      printf("%c\n", *data);
+      data++;
+      break;
+    case 's': {
+      char *value;
+      memmove(&value, data, sizeof(value));
+      printf("%s\n", value);
+      data += sizeof(value);
+      break;
+    }
+    case 'S':
+      printf("%s\n", data);
+      data += strlen(data) + 1;
+      break;
+    default:
+      fprintf(2, "memdump: unknown format %c\n", *fmt);
+      return;
+    }
+  }
 }
