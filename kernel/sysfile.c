@@ -6,6 +6,7 @@
 
 #include "types.h"
 #include "riscv.h"
+#include "memlayout.h"
 #include "defs.h"
 #include "param.h"
 #include "stat.h"
@@ -15,6 +16,63 @@
 #include "sleeplock.h"
 #include "file.h"
 #include "fcntl.h"
+
+static int argfd(int, int *, struct file **);
+
+uint64
+sys_mmap(void)
+{
+  uint64 requested, length, offset;
+  int prot, flags;
+  struct file *f;
+  struct proc *p = myproc();
+
+  argaddr(0, &requested);
+  argaddr(1, &length);
+  argint(2, &prot);
+  argint(3, &flags);
+  if(argfd(4, 0, &f) < 0)
+    return -1;
+  argaddr(5, &offset);
+
+  if(requested != 0 || length == 0 ||
+     length > TRAPFRAME - MMAPBASE || offset % PGSIZE ||
+     (prot & ~(PROT_READ | PROT_WRITE | PROT_EXEC)) ||
+     (flags != MAP_SHARED && flags != MAP_PRIVATE) ||
+     f->type != FD_INODE || !f->readable ||
+     (flags == MAP_SHARED && (prot & PROT_WRITE) && !f->writable))
+    return -1;
+
+  struct vma *slot = 0;
+  uint64 addr = MMAPBASE;
+  for(int i = 0; i < NVMA; i++){
+    struct vma *v = &p->vmas[i];
+    if(v->file == 0 && slot == 0)
+      slot = v;
+    if(v->file && PGROUNDUP(v->addr + v->length) > addr)
+      addr = PGROUNDUP(v->addr + v->length);
+  }
+  uint64 maplen = PGROUNDUP(length);
+  if(slot == 0 || addr + maplen < addr || addr + maplen > TRAPFRAME)
+    return -1;
+
+  slot->addr = addr;
+  slot->length = length;
+  slot->offset = offset;
+  slot->prot = prot;
+  slot->flags = flags;
+  slot->file = filedup(f);
+  return addr;
+}
+
+uint64
+sys_munmap(void)
+{
+  uint64 addr, length;
+  argaddr(0, &addr);
+  argaddr(1, &length);
+  return vmaunmap(myproc(), addr, length, 1);
+}
 
 // Fetch the nth word-sized system call argument as a file descriptor
 // and return both the descriptor and the corresponding struct file.

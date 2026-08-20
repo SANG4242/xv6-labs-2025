@@ -128,6 +128,7 @@ kexec(char *path, char **argv)
   safestrcpy(p->name, last, sizeof(p->name));
     
   // Commit to the user image.
+  vmafree(p, 1);
   oldpagetable = p->pagetable;
   p->pagetable = pagetable;
   p->sz = sz;

@@ -3,8 +3,12 @@
 #include "memlayout.h"
 #include "riscv.h"
 #include "spinlock.h"
+#include "sleeplock.h"
 #include "proc.h"
 #include "defs.h"
+#include "fs.h"
+#include "file.h"
+#include "fcntl.h"
 
 struct cpu cpus[NCPU];
 
@@ -158,8 +162,10 @@ freeproc(struct proc *p)
   if(p->trapframe)
     kfree((void*)p->trapframe);
   p->trapframe = 0;
-  if(p->pagetable)
+  if(p->pagetable){
+    vmafree(p, 0);
     proc_freepagetable(p->pagetable, p->sz);
+  }
   p->pagetable = 0;
   p->sz = 0;
   p->pid = 0;
@@ -272,6 +278,11 @@ kfork(void)
     return -1;
   }
   np->sz = p->sz;
+  if(vmacopy(p, np) < 0){
+    freeproc(np);
+    release(&np->lock);
+    return -1;
+  }
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
@@ -302,6 +313,181 @@ kfork(void)
   return pid;
 }
 
+static struct vma*
+vmafind(struct proc *p, uint64 va)
+{
+  for(int i = 0; i < NVMA; i++){
+    struct vma *v = &p->vmas[i];
+    if(v->file && va >= v->addr && va < v->addr + v->length)
+      return v;
+  }
+  return 0;
+}
+
+int
+vmaaccess(struct proc *p, uint64 va, int access)
+{
+  struct vma *v = vmafind(p, va);
+  return v != 0 && (v->prot & access) != 0;
+}
+
+int
+vmafault(struct proc *p, uint64 va, int access)
+{
+  struct vma *v = vmafind(p, va);
+  if(v == 0 || (v->prot & access) == 0)
+    return -1;
+
+  va = PGROUNDDOWN(va);
+  char *mem = kalloc();
+  if(mem == 0)
+    return -1;
+  memset(mem, 0, PGSIZE);
+
+  uint64 n = v->addr + v->length - va;
+  if(n > PGSIZE)
+    n = PGSIZE;
+  ilock(v->file->ip);
+  int nr = readi(v->file->ip, 0, (uint64)mem,
+                 v->offset + (va - v->addr), n);
+  iunlock(v->file->ip);
+  if(nr < 0){
+    kfree(mem);
+    return -1;
+  }
+
+  int perm = PTE_U;
+  if(v->prot & PROT_READ)
+    perm |= PTE_R;
+  if(v->prot & PROT_WRITE)
+    perm |= PTE_R | PTE_W;
+  if(v->prot & PROT_EXEC)
+    perm |= PTE_X;
+  if(mappages(p->pagetable, va, PGSIZE, (uint64)mem, perm) < 0){
+    kfree(mem);
+    return -1;
+  }
+  return 0;
+}
+
+static int
+vmawrite(struct vma *v, uint64 va, uint64 pa, uint64 n)
+{
+  uint64 fileoff = v->offset + (va - v->addr);
+  ilock(v->file->ip);
+  if(fileoff >= v->file->ip->size)
+    n = 0;
+  else if(n > v->file->ip->size - fileoff)
+    n = v->file->ip->size - fileoff;
+  iunlock(v->file->ip);
+
+  int max = ((MAXOPBLOCKS-1-1-2) / 2) * BSIZE;
+  uint64 done = 0;
+
+  while(done < n){
+    int n1 = n - done;
+    if(n1 > max)
+      n1 = max;
+    begin_op();
+    ilock(v->file->ip);
+    int r = writei(v->file->ip, 0, pa + done,
+                   v->offset + (va - v->addr) + done, n1);
+    iunlock(v->file->ip);
+    end_op();
+    if(r != n1)
+      return -1;
+    done += n1;
+  }
+  return 0;
+}
+
+int
+vmaunmap(struct proc *p, uint64 addr, uint64 length, int writeback)
+{
+  if(addr % PGSIZE || length == 0 || addr + length < addr)
+    return -1;
+
+  struct vma *v = vmafind(p, addr);
+  if(v == 0)
+    return -1;
+  uint64 end = addr + PGROUNDUP(length);
+  uint64 vend = PGROUNDUP(v->addr + v->length);
+  if(end > vend || (addr != v->addr && end != vend))
+    return -1;
+
+  int error = 0;
+  for(uint64 va = addr; va < end; va += PGSIZE){
+    pte_t *pte = walk(p->pagetable, va, 0);
+    if(pte == 0 || (*pte & PTE_V) == 0)
+      continue;
+    uint64 pa = PTE2PA(*pte);
+    if(writeback && v->flags == MAP_SHARED && (*pte & PTE_D)){
+      uint64 n = v->addr + v->length - va;
+      if(n > PGSIZE)
+        n = PGSIZE;
+      if(vmawrite(v, va, pa, n) < 0)
+        error = -1;
+    }
+    uvmunmap(p->pagetable, va, 1, 1);
+  }
+
+  if(addr == v->addr && end == vend){
+    fileclose(v->file);
+    memset(v, 0, sizeof(*v));
+  } else if(addr == v->addr){
+    uint64 delta = end - v->addr;
+    v->addr = end;
+    v->offset += delta;
+    v->length -= delta;
+  } else {
+    v->length = addr - v->addr;
+  }
+  return error;
+}
+
+void
+vmafree(struct proc *p, int writeback)
+{
+  for(int i = 0; i < NVMA; i++){
+    struct vma *v = &p->vmas[i];
+    if(v->file)
+      vmaunmap(p, v->addr, v->length, writeback);
+  }
+}
+
+int
+vmacopy(struct proc *p, struct proc *np)
+{
+  for(int i = 0; i < NVMA; i++){
+    struct vma *v = &p->vmas[i];
+    if(v->file == 0)
+      continue;
+
+    np->vmas[i] = *v;
+    np->vmas[i].file = filedup(v->file);
+    uint64 end = PGROUNDUP(v->addr + v->length);
+    for(uint64 va = v->addr; va < end; va += PGSIZE){
+      pte_t *pte = walk(p->pagetable, va, 0);
+      if(pte == 0 || (*pte & PTE_V) == 0)
+        continue;
+      char *mem = kalloc();
+      if(mem == 0)
+        goto bad;
+      memmove(mem, (char*)PTE2PA(*pte), PGSIZE);
+      if(mappages(np->pagetable, va, PGSIZE, (uint64)mem,
+                  PTE_FLAGS(*pte) & ~(PTE_V | PTE_D)) < 0){
+        kfree(mem);
+        goto bad;
+      }
+    }
+  }
+  return 0;
+
+bad:
+  vmafree(np, 0);
+  return -1;
+}
+
 // Pass p's abandoned children to init.
 // Caller must hold wait_lock.
 void
@@ -327,6 +513,8 @@ kexit(int status)
 
   if(p == initproc)
     panic("init exiting");
+
+  vmafree(p, 1);
 
   // Close all open files.
   for(int fd = 0; fd < NOFILE; fd++){
