@@ -1,0 +1,30 @@
+1. Which registers contain arguments to functions? For example, which register holds 13 in main's call to printf?
+Answer:
+Registers a0 through a7 (x10 - x17) contain arguments to functions. Register a2 holds the value 13 in main's call to printf.
+
+2. Where is the call to function f in the assembly code for main? Where is the call to g? (Hint: the compiler may inline functions.)
+Answer:
+There are no direct call instructions (jal or jalr) to function f or g in main. The compiler inlined both functions and performed constant folding at compile time: f(8) + 1 = g(8) + 1 = 8 + 3 + 1 = 12, directly generating "li a1, 12".
+
+3. At what address is the function printf located?
+Answer:
+0x00000000000006f6 (0x6f6).
+
+4. What value is in the register ra just after the jalr to printf in main?
+Answer:
+0x0000000000000034 (0x34), which is the address of the next instruction immediately following the jal call to printf in main.
+
+5. Run the following code:
+   unsigned int i = 0x00646c72;
+   printf("H%x Wo%s", 57616, (char *) &i);
+What is the output? If the RISC-V were instead big-endian what would you set i to in order to yield the same output? Would you need to change 57616 to a different value?
+Answer:
+The output is "He110 World" (57616 in hexadecimal is 0xe110, and on little-endian architecture the bytes of 0x00646c72 at increasing addresses are 0x72 ('r'), 0x6c ('l'), 0x64 ('d'), and 0x00 ('\0')).
+If RISC-V were big-endian, i should be set to 0x726c6400 to place 'r', 'l', 'd', '\0' in order from lowest to highest memory address.
+No, 57616 does not need to be changed because printf prints the numeric value formatted as hex characters, which is independent of endianness.
+
+6. In the following code, what is going to be printed after 'y='? Why does this happen?
+   printf("x=%d y=%d", 3);
+Answer:
+A garbage/unspecified value will be printed after "y=".
+This is because printf expects the second format specifier %d to be passed in register a2. Since the caller only provided one argument (3 passed in a1), register a2 was never set and contains whatever residual value was left in it from previous execution.
