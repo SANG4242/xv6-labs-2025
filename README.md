@@ -16,17 +16,8 @@
 | fs | [`fs`](../../tree/fs) | 100/100 | 已完成 |
 | mmap | [`mmap`](../../tree/mmap) | 170/170 | 已完成 |
 
-各 Lab 的完整 xv6 源码保存在同名分支中。`main` 分支只维护评分汇总、课程设计报告和报告图片。
+各 Lab 的完整 xv6 源码保存在同名分支中。`main` 分支维护评分汇总和最终课程设计报告。
 
 ## 课程设计报告
 
-- [操作系统课程设计报告](操作系统课程设计报告.md)
-- [Lab util 完整评分截图](操作系统课程设计报告.assets/01-util-完整评分.png)
-- [Lab syscall 完整评分截图](操作系统课程设计报告.assets/02-syscall-完整评分.png)
-- [Lab pgtbl 完整评分截图](操作系统课程设计报告.assets/03-pgtbl-完整评分.png)
-- [Lab traps 完整评分截图](操作系统课程设计报告.assets/04-traps-完整评分.png)
-- [Lab cow 完整评分截图](操作系统课程设计报告.assets/05-cow-完整评分.png)
-- [Lab net 完整评分截图](操作系统课程设计报告.assets/06-net-完整评分.png)
-- [Lab lock 完整评分截图](操作系统课程设计报告.assets/07-lock-完整评分.png)
-- [Lab fs 完整评分截图](操作系统课程设计报告.assets/08-fs-完整评分.png)
-- [Lab mmap 完整评分截图](操作系统课程设计报告.assets/09-mmap-完整评分.png)
+- [2451200-桑治-操作系统课程设计报告.pdf](2451200-桑治-操作系统课程设计报告.pdf)
